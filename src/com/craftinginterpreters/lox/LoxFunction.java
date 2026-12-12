@@ -3,23 +3,35 @@ package com.craftinginterpreters.lox;
 import java.util.List;
 
 class LoxFunction implements LoxCallable {
-    private final Token name;  // null for lambdas
+    private final Stmt.Function declaration;
+
     private final List<Token> params;
     private final List<Stmt> body;
     private final Environment closure;
 
-    LoxFunction(Stmt.Function declaration, Environment closure) {
-        this.name = declaration.name;
+    private final boolean isInitializer;
+
+    LoxFunction(Stmt.Function declaration, Environment closure, boolean isInitializer) {
+        this.isInitializer = isInitializer;
+        this.declaration = declaration;
         this.params = declaration.params;
         this.body = declaration.body;
         this.closure = closure;
     }
 
     LoxFunction(Expr.Lambda declaration, Environment closure) {
-        this.name = null;
+        this.isInitializer = false;
+        this.declaration = null;
         this.params = declaration.params;
         this.body = declaration.body;
         this.closure = closure;
+    }
+
+    LoxFunction bind(LoxInstance instance) {
+        Environment environment = new Environment(closure);
+        environment.define("this", instance);
+        assert declaration != null;
+        return new LoxFunction(declaration, environment, isInitializer);
     }
 
     @Override
@@ -37,8 +49,12 @@ class LoxFunction implements LoxCallable {
         try {
             interpreter.executeBlock(body, environment);
         } catch (Return returnValue) {
+            if (isInitializer) return closure.getAt(0, "this");
+
             return returnValue.value;
         }
+
+        if (isInitializer) return closure.getAt(0, "this");
         return null;
     }
 
@@ -49,8 +65,8 @@ class LoxFunction implements LoxCallable {
 
     @Override
     public String toString() {
-        if (name != null) {
-            return "<fn " + name.lexeme() + ">";
+        if (declaration != null) {
+            return "<fn " + declaration.name.lexeme() + ">";
         }
         return "<lambda>";
     }
